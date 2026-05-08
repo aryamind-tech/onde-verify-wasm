@@ -1,0 +1,89 @@
+# Deploy the verify.aryamind.ma static site to Cloudflare Pages.
+#
+# DORMANT BY DESIGN AT 07.01-07.03 SETUP TIME. The trigger is
+# `workflow_dispatch` (manual) only. The automatic `push: branches: [main]`
+# trigger is commented out below; flip it on after the following are
+# in place:
+#
+#   1. The `verify.aryamind.ma` subdomain CNAME points at the Cloudflare
+#      Pages target (e.g. `verify-aryamind-ma.pages.dev`).
+#   2. GitHub repository secrets are configured:
+#        - CLOUDFLARE_API_TOKEN (scoped to Pages on the `verify-aryamind-ma`
+#          project)
+#        - CLOUDFLARE_ACCOUNT_ID
+#   3. The Java/WASM cross-compatibility canary (Phase 4 of prompt 07.03)
+#      is wired in below — currently a placeholder.
+#
+# Until those land, this workflow only runs when an operator clicks "Run
+# workflow" in the GitHub Actions UI; it never publishes anything by
+# accident.
+
+name: Deploy verify.aryamind.ma
+
+on:
+  # Re-enable this trigger AFTER Cloudflare secrets are configured (see header):
+  # push:
+  #   branches: [main]
+  #   paths:
+  #     - 'src/**'
+  #     - 'web/**'
+  #     - 'Cargo.toml'
+  #     - 'Cargo.lock'
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust + wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-pack
+        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+
+      - name: Build WASM bundle (release)
+        run: wasm-pack build --release --target web --out-dir pkg
+
+      - name: Stage web/ for deployment
+        run: |
+          # The web/ directory is the deploy root. Copy the freshly-built
+          # bundle into it so the static site has the latest WASM next to
+          # index.html and main.js.
+          cp pkg/onde_verify_wasm.js          web/
+          cp pkg/onde_verify_wasm_bg.wasm     web/
+          ls -la web/
+
+      - name: Verify bundle size (target: under 500 KB compressed)
+        run: |
+          BUNDLE_BYTES=$(stat -c%s web/onde_verify_wasm_bg.wasm)
+          MAX_BYTES=$((1024 * 1024))   # 1 MB hard cap; 500 KB is the soft target
+          echo "WASM bundle: ${BUNDLE_BYTES} bytes"
+          if [ "$BUNDLE_BYTES" -gt "$MAX_BYTES" ]; then
+            echo "::error::WASM bundle ${BUNDLE_BYTES}B exceeds hard cap ${MAX_BYTES}B"
+            exit 1
+          fi
+
+      # TODO (Phase 4 of prompt 07.03): wire the Java↔WASM cross-compat canary.
+      # Run a fixed set of OWP_SPECIFICATION.md test vectors through the freshly
+      # built WASM bundle; confirm verdict + attribution match the canonical
+      # Java verifier. Fail the deploy if any vector disagrees.
+      - name: Cross-compatibility canary (TODO — placeholder)
+        run: |
+          echo "Cross-compat canary not yet wired."
+          echo "When implemented, this step will run OWP test vectors through"
+          echo "the deployed WASM and confirm results match the Java verifier"
+          echo "byte-for-byte. Failing here will block publication."
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/pages-action@v1
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          projectName: verify-aryamind-ma
+          directory: web
+          # Cloudflare Pages serves the directory statically; no build command
+          # is needed since we built the WASM ourselves above.

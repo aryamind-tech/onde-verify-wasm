@@ -21,7 +21,9 @@ The prompt-05.05 demo:
 
 1. Generate a proof on the server side: `onde witness --log=payments
    --output=demo.owp`.
-2. Open `verify.onde.io` (or wherever the static site is hosted).
+2. Open `verify.aryamind.ma` (the deployed site — `verify.onde.io` once that domain is
+   acquired) or run `python3 -m http.server -d web 8000` for a local preview. Deployment
+   instructions: [`DEPLOYMENT.md`](DEPLOYMENT.md).
 3. Drag `demo.owp` onto the page → green VERIFIED badge.
 4. Modify one byte → red FAILED badge with the OWP §7 attribution unit
    that caught the tamper.

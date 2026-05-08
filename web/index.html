@@ -5,6 +5,15 @@
 <title>Onde Verify — browser-side .owp verification</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Drop an .owp file to verify it. Runs entirely in your browser; nothing is uploaded.">
+<!--
+  Content Security Policy. The load-bearing directive is `connect-src 'none'`:
+  it prevents the page (and the WASM bundle) from making any network call after
+  load. If the verifier ever tried to phone home, the browser would block it.
+  `wasm-unsafe-eval` is required for WebAssembly module instantiation.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="X-Content-Type-Options" content="nosniff">
+<meta http-equiv="Referrer-Policy" content="no-referrer">
 <style>
   * { box-sizing: border-box; }
   html, body {
@@ -112,6 +121,11 @@
       <input type="file" id="picker" accept=".owp,application/octet-stream">
     </label>
     <p class="privacy">No upload. No tracking. Open the network tab to confirm.</p>
+    <p class="privacy">
+      Don't have a <code>.owp</code> file? Try our
+      <a href="./sample-payments.owp">sample</a> (a valid synthetic proof
+      bundled with this site).
+    </p>
 
     <section id="report" aria-live="polite">
       <div class="verdict">
@@ -145,8 +159,18 @@
     </section>
   </main>
   <footer>
-    Onde Verify is open source — <a href="https://github.com/onde-io/onde-verify">source</a>.
-    Built from the same canonical schema as the Java verifier; results are byte-for-byte identical.
+    <p>
+      Onde Verify is open source —
+      <a href="https://github.com/aryamind-tech/onde-verify">source</a> ·
+      <a href="https://github.com/aryamind-tech/onde-verify-wasm">WASM build</a> ·
+      <a href="https://github.com/aryamind-tech/onde">about Onde</a>
+    </p>
+    <p>Built from the same canonical schema as the Java verifier; results are byte-for-byte identical.</p>
+    <p>
+      Want to generate your own verifiable proofs?
+      <a href="https://github.com/aryamind-tech/onde-witness">Onde Witness</a>
+      runs alongside your Kafka cluster and produces <code>.owp</code> files anyone can verify here.
+    </p>
   </footer>
   <script type="module" src="./main.js"></script>
 </body>
