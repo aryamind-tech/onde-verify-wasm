@@ -1,10 +1,18 @@
-// Copyright (c) 2026 The Onde Authors.
-// Licensed under the Apache License, Version 2.0.
-//
-// Drag-and-drop UI for the WASM verifier. The whole module is intentionally
-// small (~120 lines): one file in, one report out. No analytics, no third-
-// party requests, no upload — verifiable in devtools by watching the network
-// tab while a file is dropped.
+/*
+ * Copyright (c) 2026 Aryamind SARL
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 import init, { verify_owp } from "./pkg/onde_verify_wasm.js";
 
