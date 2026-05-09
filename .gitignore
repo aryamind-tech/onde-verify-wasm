@@ -1,2 +1,4 @@
 target/
 pkg/
+tests/conformance/pkg-node/
+node_modules/
