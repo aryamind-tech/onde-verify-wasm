@@ -186,19 +186,53 @@ pub fn verify(file: &OwpFile) -> VerificationReport {
     }
     rb.pass("chain_integrity");
 
-    // §7 step 13 — Merkle path reconstruction. Empty merkle_paths[0] is the
-    // v1 full-audit base case (SPEC_DECISIONS.md D26): the structural anchor
-    // pair is authoritative; the cryptographic anchor is the signature, not
-    // a leaf-to-anchor walk.
+    // §7 step 13 — Merkle path reconstruction.
+    //
+    // Two encoding shapes per OWP §5.2 + D43.8 (multi-segment leaf-prefix):
+    //   - Empty path: SKIP reconstruction (single-segment full-audit base case
+    //     per SPEC_DECISIONS.md D26 / D43.5; signature binding is sufficient).
+    //   - Non-empty path: [32-byte leaf hash][33-byte sibling step]*. Parse the
+    //     leaf prefix, walk the steps, compare the reconstructed root against
+    //     anchors[i] (= segment_root for the segment whose boundary event the
+    //     leaf names, per D43.2 R3).
+    //
+    // Mirrors `OwpVerifier.java` post-D43.8 (OWP_SPECIFICATION v1.0.2).
     let mut inclusion_ok = true;
     for i in 1..chain.anchors.len() {
         let path = &chain.merkle_paths[i - 1];
         if path.is_empty() {
+            // Full-audit base case. No reconstruction; signature binding is sufficient.
             continue;
         }
-        let seed = &chain.anchors[i - 1];
+        if path.len() < merkle::HASH_LENGTH {
+            rb.fail(
+                "merkle_inclusion",
+                format!(
+                    "merkle_paths[{}] length {} is shorter than the 32-byte leaf prefix required by D43.8",
+                    i - 1,
+                    path.len()
+                ),
+                format!("ChainProof.merkle_paths[{}]", i - 1),
+            );
+            return rb.build();
+        }
+        let step_bytes = path.len() - merkle::HASH_LENGTH;
+        if step_bytes % merkle::WIRE_STEP_BYTES != 0 {
+            rb.fail(
+                "merkle_inclusion",
+                format!(
+                    "merkle_paths[{}] step bytes {} (after the 32-byte leaf prefix) is not a multiple of 33",
+                    i - 1,
+                    step_bytes
+                ),
+                format!("ChainProof.merkle_paths[{}]", i - 1),
+            );
+            return rb.build();
+        }
+        let leaf = &path[..merkle::HASH_LENGTH];
+        let steps = &path[merkle::HASH_LENGTH..];
         let anchor = &chain.anchors[i];
-        match merkle::reconstruct_from_path(seed, path) {
+        match merkle::reconstruct_from_path(leaf, steps) {
             Ok(reconstructed) => {
                 if &reconstructed[..] != &anchor[..] {
                     rb.fail(
