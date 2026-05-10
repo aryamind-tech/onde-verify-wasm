@@ -15,104 +15,152 @@
 <meta http-equiv="X-Content-Type-Options" content="nosniff">
 <meta http-equiv="Referrer-Policy" content="no-referrer">
 <style>
+  /* D53.3 visual discipline — serif body, conservative palette, no decorative
+     gradients/shadows/rounded corners. The drop-zone retains a subtle dashed
+     border because that is functional UI, not decoration; everything else
+     follows the evidence-grade discipline. */
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
     padding: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: #fafafa;
+    background: #ffffff;
     color: #1a1a1a;
+    font-family: 'Georgia', 'Times New Roman', serif;
+    font-size: 11pt;
+    line-height: 1.5;
   }
   header { padding: 32px 24px 8px; max-width: 720px; margin: 0 auto; }
-  header h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
-  header p { margin: 0; color: #555; font-size: 14px; }
+  header h1 { margin: 0 0 4px; font-size: 22pt; font-weight: normal; }
+  header p { margin: 0; color: #555; font-size: 11pt; }
   main { max-width: 720px; margin: 24px auto; padding: 0 24px 48px; }
   .drop {
     border: 2px dashed #c8c8c8;
-    border-radius: 8px;
     padding: 64px 24px;
     text-align: center;
-    transition: border-color 120ms, background 120ms;
     cursor: pointer;
   }
   .drop.dragover { border-color: #1a73e8; background: #f0f6ff; }
-  .drop p { margin: 0; color: #555; font-size: 14px; }
-  .drop strong { display: block; font-size: 18px; color: #1a1a1a; margin-bottom: 6px; }
+  .drop p { margin: 0; color: #555; font-size: 11pt; }
+  .drop strong { display: block; font-size: 14pt; color: #1a1a1a; margin-bottom: 6px; }
   .drop input { display: none; }
   .privacy {
     margin-top: 16px;
-    font-size: 12px;
-    color: #777;
+    font-size: 10pt;
+    color: #555;
     text-align: center;
   }
-  #report {
-    margin-top: 32px;
-    background: white;
-    border-radius: 8px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-    padding: 24px;
+
+  /* Action bar above the evidence panel — Print / Copy URL buttons. */
+  .actions {
     display: none;
+    margin: 24px 0 8px;
+    text-align: right;
   }
-  #report.shown { display: block; }
+  .actions.shown { display: block; }
+  .actions button {
+    font-family: 'Georgia', 'Times New Roman', serif;
+    font-size: 10pt;
+    padding: 6px 12px;
+    border: 1px solid #1a1a1a;
+    background: #ffffff;
+    color: #1a1a1a;
+    cursor: pointer;
+    margin-left: 6px;
+  }
+  .actions button:hover { background: #f0f0f0; }
+  .actions button:disabled { color: #999; border-color: #999; cursor: not-allowed; }
+
+  /* Evidence summary panel — same DOM shape and CSS classes as the Java
+     EvidenceSummaryRenderer's HTML output. Keep these aligned so customers
+     who download via "Print to PDF" get a layout consistent with the
+     server-rendered PDF in onde-verify --summary pdf. */
+  #evidence {
+    display: none;
+    background: #ffffff;
+    padding: 0;
+  }
+  #evidence.shown { display: block; }
+  .evidence-summary { padding: 0; }
+  h2 {
+    font-size: 13pt;
+    margin: 18pt 0 6pt 0;
+    font-weight: bold;
+    border-bottom: 1px solid #1a1a1a;
+    padding-bottom: 2pt;
+  }
   .verdict {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 16px;
+    padding: 8pt 12pt;
+    border: 2px solid #1a1a1a;
+    margin: 8pt 0;
+    font-size: 12pt;
   }
-  .verdict-badge {
-    display: inline-block;
-    padding: 4px 10px;
-    border-radius: 16px;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.05em;
+  .verdict.verified { border-color: #1e7c34; color: #1e7c34; }
+  .verdict.failed { border-color: #c5221f; color: #c5221f; }
+  .verdict.error  { border-color: #9d6402; color: #9d6402; }
+  .verdict-label { font-weight: bold; letter-spacing: 0.05em; }
+  .verdict-detail { display: block; margin-top: 4pt; font-size: 10pt; color: #1a1a1a; }
+  table { width: 100%; border-collapse: collapse; margin-top: 4pt; }
+  th, td {
+    padding: 4pt 6pt;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid #d0d0d0;
+    font-size: 10pt;
   }
-  .verdict-VERIFIED { background: #e6f4ea; color: #1e7c34; }
-  .verdict-FAILED   { background: #fce8e6; color: #c5221f; }
-  .verdict-ERROR    { background: #fff4d6; color: #9d6402; }
-  .verdict h2 { margin: 0; font-size: 18px; font-weight: 600; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid #f0f0f0; }
-  th { font-weight: 500; color: #555; width: 40%; }
-  .check-PASS { color: #1e7c34; font-weight: 600; }
-  .check-FAIL { color: #c5221f; font-weight: 600; }
-  .check-SKIP { color: #777; }
-  .failure {
-    margin-top: 16px;
-    padding: 12px 16px;
-    background: #fef7f7;
+  th { font-weight: normal; color: #555; width: 35%; }
+  .hash, code, .mono {
+    font-family: 'Courier New', 'Liberation Mono', monospace;
+    font-size: 10pt;
+    word-break: break-all;
+  }
+  .status-pass { color: #1e7c34; font-weight: bold; }
+  .status-fail { color: #c5221f; font-weight: bold; }
+  .status-skip { color: #555; }
+  .attribution {
+    margin-top: 6pt;
+    padding: 6pt 8pt;
     border-left: 3px solid #c5221f;
-    border-radius: 0 4px 4px 0;
-    font-size: 13px;
+    font-size: 10pt;
   }
   .warnings {
-    margin-top: 16px;
-    padding: 12px 16px;
-    background: #fffbeb;
+    margin-top: 12pt;
+    padding: 8pt 10pt;
     border-left: 3px solid #d97706;
-    border-radius: 0 4px 4px 0;
-    font-size: 13px;
+    font-size: 10pt;
   }
-  .warnings ul { margin: 4px 0 0; padding-left: 18px; }
-  .subject { margin-top: 24px; font-size: 13px; }
-  .subject h3 { margin: 0 0 8px; font-size: 13px; color: #555; font-weight: 500; }
-  .key { color: #555; }
-  footer {
+  p.trust { font-size: 10pt; }
+  .verifier-footer {
+    margin-top: 24pt;
+    padding-top: 8pt;
+    border-top: 1px solid #1a1a1a;
+    font-size: 9pt;
+    color: #555;
+  }
+
+  footer.site-footer {
     max-width: 720px;
     margin: 32px auto;
     padding: 0 24px;
     text-align: center;
-    font-size: 12px;
-    color: #777;
+    font-size: 9pt;
+    color: #555;
   }
-  footer a { color: #1a73e8; text-decoration: none; }
+  footer.site-footer a { color: #1a73e8; text-decoration: none; }
+
+  /* Print styles — hide drop zone, action bar, site footer; render only
+     the evidence summary in evidence-grade form. */
+  @media print {
+    header, .drop, .privacy, .actions, footer.site-footer { display: none !important; }
+    #evidence { display: block !important; padding: 0; }
+    main { max-width: none; padding: 0; margin: 0; }
+    body { background: #ffffff; }
+  }
 </style>
 </head>
 <body>
   <header>
     <h1>Onde Verify</h1>
-    <p>Drop an <code>.owp</code> file to check it. Verification runs entirely in your browser — your file never leaves your device.</p>
+    <p>Drop an <code>.owp</code> file to check it. Verification runs entirely in your browser &mdash; your file never leaves your device.</p>
   </header>
   <main>
     <label class="drop" id="drop">
@@ -127,50 +175,83 @@
       bundled with this site).
     </p>
 
-    <section id="report" aria-live="polite">
-      <div class="verdict">
-        <span class="verdict-badge" id="badge"></span>
-        <h2 id="verdict-text"></h2>
-      </div>
+    <!-- D53.4 action bar — print to PDF, copy summary URL.
+         "Copy Summary URL" is deferred to a future server-side permalink
+         store (see EXECUTION_NOTES.md, Phase 4 deferral note); the button
+         is rendered disabled with a tooltip explaining the v0.2.0 deferral
+         so users see the planned surface without a confusing dead control. -->
+    <div class="actions" id="actions">
+      <button type="button" id="print-pdf" title="Open the browser print dialog (use 'Save as PDF' destination)">Download PDF</button>
+      <button type="button" id="copy-url" disabled title="Server-side summary permalinks are a v0.2.0 follow-up; not available in v0.1.0">Copy Summary URL</button>
+    </div>
 
-      <table id="checks-table">
-        <thead><tr><th>Check</th><th>Status</th></tr></thead>
-        <tbody id="checks-body"></tbody>
-      </table>
+    <!-- Evidence summary panel. Section IDs and CSS classes mirror the
+         server-side EvidenceSummaryRenderer so the print output matches the
+         downloadable PDF from onde-verify --summary pdf. -->
+    <section id="evidence" aria-live="polite">
+      <main class="evidence-summary">
+        <header class="summary-header">
+          <h1>Cryptographic Evidence Summary</h1>
+          <div class="verdict" id="verdict">
+            <span class="verdict-label" id="verdict-label"></span>
+            <span class="verdict-detail" id="verdict-detail"></span>
+          </div>
+          <table>
+            <tbody id="header-body"></tbody>
+          </table>
+        </header>
 
-      <div class="failure" id="failure" style="display:none">
-        <strong>Failure attribution</strong>
-        <div><span class="key">check:</span> <span id="failure-check"></span></div>
-        <div><span class="key">attribution:</span> <span id="failure-attr"></span></div>
-        <div><span class="key">reason:</span> <span id="failure-reason"></span></div>
-      </div>
+        <section class="custody">
+          <h2>Chain of Custody</h2>
+          <table>
+            <tbody id="custody-body"></tbody>
+          </table>
+        </section>
 
-      <div class="warnings" id="warnings" style="display:none">
-        <strong>Warnings (advisory, do not affect the verdict)</strong>
-        <ul id="warnings-list"></ul>
-      </div>
+        <section class="checks">
+          <h2>Cryptographic Verification</h2>
+          <table>
+            <thead><tr><th>Check</th><th>Status</th></tr></thead>
+            <tbody id="checks-body"></tbody>
+          </table>
+          <div class="attribution" id="attribution" style="display:none">
+            <strong>First failure attribution.</strong>
+            <span id="attribution-text"></span>
+          </div>
+          <div class="warnings" id="warnings" style="display:none">
+            <strong>Warnings (advisory, do not affect the verdict).</strong>
+            <ul id="warnings-list"></ul>
+          </div>
+        </section>
 
-      <div class="subject">
-        <h3>Subject</h3>
-        <table>
-          <tbody id="subject-body"></tbody>
-        </table>
-      </div>
+        <section class="trust-model">
+          <h2>Verification Trust Model</h2>
+          <p class="trust">This evidence summary verifies that the records in the analyzed file have not been altered since they were originally signed by the producer. Verification uses cryptographic chain integrity and ECDSA P-256 signature validation against the producer's public key. The Onde verifier is open source (Apache 2.0); this summary can be reproduced by anyone with access to the source <code>.owp</code> file using the <code>onde-verify</code> CLI or this verify.aryamind.ma browser verifier.</p>
+          <p class="trust">Source: <span class="mono">https://github.com/aryamind-tech/onde-verify</span></p>
+        </section>
+
+        <footer class="verifier-footer">
+          <table>
+            <tbody>
+              <tr><th>Verifier</th><td id="footer-verifier">onde-verify-wasm (browser)</td></tr>
+              <tr><th>Build</th><td id="footer-build" class="mono">unknown</td></tr>
+              <tr><th>Cryptographic suite</th><td>ECDSA-P256-SHA256</td></tr>
+              <tr><th>OWP specification</th><td>OWP_SPEC v1.1.2</td></tr>
+              <tr><th>Onde technical specification</th><td>onde technical spec v3.1.1</td></tr>
+            </tbody>
+          </table>
+        </footer>
+      </main>
     </section>
   </main>
-  <footer>
+  <footer class="site-footer">
     <p>
-      Onde Verify is open source —
-      <a href="https://github.com/aryamind-tech/onde-verify">source</a> ·
-      <a href="https://github.com/aryamind-tech/onde-verify-wasm">WASM build</a> ·
+      Onde Verify is open source &mdash;
+      <a href="https://github.com/aryamind-tech/onde-verify">source</a> &middot;
+      <a href="https://github.com/aryamind-tech/onde-verify-wasm">WASM build</a> &middot;
       <a href="https://github.com/aryamind-tech/onde">about Onde</a>
     </p>
     <p>Built from the same canonical schema as the Java verifier; results are byte-for-byte identical.</p>
-    <p>
-      Want to generate your own verifiable proofs?
-      <a href="https://github.com/aryamind-tech/onde-witness">Onde Witness</a>
-      runs alongside your Kafka cluster and produces <code>.owp</code> files anyone can verify here.
-    </p>
   </footer>
   <script type="module" src="./main.js"></script>
 </body>

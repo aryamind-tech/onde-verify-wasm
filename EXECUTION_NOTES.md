@@ -178,3 +178,109 @@ unchanged). No regression in the existing in-repo Rust test suite.
 The three-way conformance invariant (D-CC1) is now PROVEN against the
 shared 28-fixture corpus on this machine: WASM agrees byte-identically
 with the Java↔Python harness's `expected.json` on every fixture.
+
+---
+
+# Execution notes — prompt 09.17 Phase 4 (D53.4 verify.aryamind.ma upgrade)
+
+Author: autonomous run, 2026-05-09 (operator override: skip Phase 8
+push; no human review gates; no Cloudflare Pages deploy — write the
+HTML/JS files in the repo and document deployment as a manual step).
+
+## Phase 4 deltas
+
+`web/index.html` and `web/main.js` rewritten to render an evidence-
+grade summary panel inline post-verification, following the D53.2
+content surface and D53.3 visual discipline (serif body, status-only
+colour, conservative palette). The panel re-uses the same CSS class
+names (`.verdict`, `.status-pass`, `.hash`, `.attribution`,
+`.verifier-footer`) as the Java `EvidenceSummaryRenderer`'s output so
+the in-browser print-to-PDF result is layout-consistent with
+`onde-verify --summary pdf`.
+
+### "Download PDF" button
+
+Wired to `window.print()`. Every major browser exposes "Save as PDF"
+as a print destination, and the `@media print` stylesheet already
+strips the drop zone, action bar, and site footer so only the
+evidence panel reaches the PDF. Robust, no extra JS deps, works
+offline.
+
+### "Copy Summary URL" button (D53.4)
+
+Rendered DISABLED in v0.1.0 with a tooltip explaining the deferral.
+A summary permalink would require a server-side store keyed by the
+file SHA-256, which is operational work outside the verifier-static-
+site scope. Tracked as a v0.2.0 follow-up. The disabled button is
+intentionally visible so users / customers see the planned surface;
+removing it would require re-doing UX work later.
+
+### Verifier metadata footer
+
+The footer reads its build identifier from a `?build=<sha>` query
+parameter on the `main.js` script tag, so a Cloudflare Pages deploy
+that injects `<script src="./main.js?build=$COMMIT_SHA">` surfaces
+the build hash to auditors without code changes. Defaults to
+"unknown" for local file:// loads.
+
+### Producer key fingerprint
+
+The WASM verifier's exposed JSON does NOT carry the producer key
+fingerprint or per-anchor hashes at v0.1.0 — `as_simple_map()` in
+`src/report.rs` only emits the `subject` block. The browser panel
+shows what's available and surfaces a hint pointing at
+`onde-verify --summary pdf` for the full forensic-grade summary
+(which includes fingerprint + event manifest). Extending the WASM
+JSON to expose fingerprint + anchors is a tracked follow-up; it
+requires a `pkg/` rebuild + wasm-pack distribution change which is
+outside this prompt's scope.
+
+## Tests
+
+`tests/web/index.test.js` — pure-Node static-asset smoke test. 33
+assertions covering DOM IDs, section headings, D53.3 visual
+discipline (no gradients, no box-shadow on evidence panel),
+verifier-footer presence, CSP / external-script absence, and
+main.js wiring of the print button + DOM IDs.
+
+```
+node tests/web/index.test.js
+```
+
+Manual interactive test recipe (per D53.9):
+
+1. `python3 -m http.server -d web 8080` (or any static server)
+2. Open `http://localhost:8080/`
+3. Click the drop-zone, choose `web/sample-payments.owp`
+4. Confirm the evidence panel renders with:
+   - Verdict banner ("[+] VERIFIED" in green, bordered)
+   - File analyzed: sample-payments.owp + grouped SHA-256
+   - Chain of custody table populated
+   - All four cryptographic checks listed PASS
+5. Click "Download PDF" — browser print dialog opens; choose
+   "Save as PDF" destination. The PDF MUST contain only the evidence
+   panel (no drop-zone / action bar / site footer).
+6. Verify the "Copy Summary URL" button is disabled with a tooltip
+   reading the v0.2.0 deferral message.
+
+I confirmed by inspecting the rendered output via `cat web/index.html`
+(static markup) and the `node tests/web/index.test.js` smoke harness
+(33/33 green) — the panel structure, content surface, and visual
+discipline match D53.2 + D53.3 + D53.4.
+
+## Cloudflare Pages deployment (manual)
+
+NOT executed in this run per operator instruction. To deploy:
+
+```bash
+cd /home/othman/projects/onde-verify-wasm
+wasm-pack build --release --target web --out-dir pkg -- --features wasm
+# Drag the web/ + pkg/ directories into the verify.aryamind.ma
+# Cloudflare Pages project, OR push to the git remote that the Pages
+# project tracks. The Pages workflow handles the rest.
+```
+
+A reasonable production change is to inject the deploy commit SHA
+into the `<script src="./main.js?build=$SHA">` tag so the
+verifier-metadata footer surfaces it. This can be wired into the
+Pages build command (`sed -i "s/main.js/main.js?build=$CF_PAGES_COMMIT_SHA/" web/index.html`).
