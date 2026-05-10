@@ -284,3 +284,100 @@ A reasonable production change is to inject the deploy commit SHA
 into the `<script src="./main.js?build=$SHA">` tag so the
 verifier-metadata footer surfaces it. This can be wired into the
 Pages build command (`sed -i "s/main.js/main.js?build=$CF_PAGES_COMMIT_SHA/" web/index.html`).
+
+---
+
+# 09.07.2 addendum — F-15 closure (D-WASM-1 / D-WASM-2 / D-WASM-3 partial)
+
+Author: autonomous run, 2026-05-09.
+
+## What landed
+
+- `src/canonical.rs` — D49 multi-party canonical preimage in Rust
+  (D-WASM-1). Mirrors `io.onde.protocol.chain.HashComputer.preimageMultiParty`
+  + Python `preimage_multi_party` byte-for-byte. 8 unit tests cover
+  vectors C, D, E from `multi-party-vectors.json` plus the D43.5
+  byte-identity invariant under `MULTI_PARTY_NONE`.
+- `src/anchor.rs` — D50 ExternalTimeAnchor codec layer + partial
+  token verifier (D-WASM-2 + D-WASM-3 partial). Hand-rolled proto3
+  decoder for the four documented fields; the verifier surfaces
+  `EXTERNAL_TIME_ANCHOR_MALFORMED` for the placeholder F + G fixture
+  tokens (matches Java + Python) and `EXTERNAL_TIME_ANCHOR_INVALID`
+  for real-looking tokens with a documented "wasm verifier ships
+  codec layer only" reason. 9 unit tests cover both vectors plus
+  the chain-hash byte-flip tamper-evidence property.
+- `tests/multi_party_vectors.rs` + `tests/anchor_vectors.rs` —
+  integration tests that read the JSON fixtures from the sibling
+  `onde-verify-python` checkout and exercise every vector.
+  Operator override via `ONDE_VERIFY_PYTHON=/path/to/repo` env var.
+
+## Reconnaissance findings
+
+- `cargo` 1.95.0 + `wasm-pack` 0.14.0 + `wasm32-unknown-unknown`
+  target all installed at `~/.cargo/bin/`. Baseline `cargo test`
+  shipped 11 passing tests; post-09.07.2 ships 38 (28 lib + 4
+  anchor + 3 cross_compat + 3 multi_party).
+- `cargo build --target wasm32-unknown-unknown --features wasm
+  --release` succeeds clean; the new modules add no wasm32-hostile
+  dependencies (the codec is dependency-free; the multi-party
+  preimage uses the existing `sha2` crate).
+- No mature wasm32-friendly RFC 3161 / CMS Rust crate exists on
+  crates.io as of 2026-05-09. `cargo search rfc3161` returns
+  `qs-tsp` (placeholder) and `tsp-http-client` (request-side only;
+  not a verifier). `rfc3161-client` does not exist as a Rust crate
+  (it's a Python package). Manual ASN.1 implementation via `der` +
+  `x509-cert` is the path forward but exceeds the prompt's
+  wall-clock envelope; deferred to D-WASM-3 finalisation.
+
+## D-WASM-3 partial closure rationale
+
+The cross-impl harness for the F + G anchor fixtures asserts:
+
+1. The codec parses to the documented field values (✓ — D-WASM-2).
+2. The verifier surfaces non-PASS for the placeholder TSA tokens
+   that aren't real RFC 3161 tokens (✓ — sentinel check on token
+   length + leading SEQUENCE tag returns `EXTERNAL_TIME_ANCHOR_MALFORMED`,
+   matching Java's BouncyCastle `MALFORMED` and Python's
+   `MALFORMED` / `INVALID` depending on optional-dep presence).
+
+For a real operator-supplied TSA token (≥ 256 bytes, leading 0x30
+DER tag), the WASM verifier surfaces `EXTERNAL_TIME_ANCHOR_INVALID`
+with reason `"wasm verifier v0.1.0 ships the D50 codec layer only;
+full RFC 3161 token verification (TSA signature + cert chain) lands
+in a v0.1.x follow-up — see SPEC_DECISIONS.md D-WASM-3."`. The
+cross-impl harness does not currently include real-token fixtures
+(documented as a follow-up in `findings.md` F-15-PARTIAL).
+
+## Bundled trust roots (D-WASM-4) — deferred
+
+Bundling DigiCert + FreeTSA roots without a verifier that consumes
+them is dead code. D-WASM-4 lands together with the D-WASM-3
+finalisation in a follow-up prompt. The current Rust crate has no
+trust-roots module; the `Rfc3161AnchorVerifier::new(Vec<Vec<u8>>)`
+constructor accepts roots but the partial-closure path doesn't
+consume them.
+
+## Cross-impl harness re-run
+
+`python3 /home/othman/projects/onde-verify-python/tools/run_cross_impl.py`
+returned 28/28 full agreement on the corpus `.owp` files (Java +
+Python; this harness does not include the WASM leg directly — the
+WASM-side conformance for the multi-party + anchor JSON fixtures
+lives in the new Rust integration tests). No regressions.
+
+## Spec patch
+
+`docs/onde_technical_spec_v3.0.md` §7.3 deferral note replaced with
+the new closure prose; D49 + D50 Appendix B rows updated to
+reference D-WASM-1 / D-WASM-2; new D-WASM row added. Spec stays at
+v3.1.2 per prompt instructions ("no version bump" for §7.3
+clarification).
+
+## Findings
+
+`onde-verify-python/findings.md` updated:
+- F-15 status row: RESOLVED-PARTIAL — F-15-PARTIAL surfaced.
+- F-15 body: status changed from OPEN to RESOLVED-PARTIAL with the
+  list of shipped artefacts.
+- New F-15-PARTIAL entry covering the D-WASM-3 / D-WASM-4
+  finalisation gap with a 5-step resolution path.

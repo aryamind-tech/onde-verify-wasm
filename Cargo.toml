@@ -60,6 +60,9 @@ protoc-bin-vendored = "3"
 
 [dev-dependencies]
 hex-literal = "0.4"
+# JSON parsing for cross-impl conformance fixtures (multi-party + anchor
+# vectors). Dev-only; does not affect the WASM bundle size budget.
+serde_json = "1"
 
 # Profile tuning for the released WASM bundle. The combination of `lto`,
 # `opt-level = "z"`, and `codegen-units = 1` plus `strip = true` is what gets

@@ -23,6 +23,8 @@ pub mod merkle;
 pub mod frame;
 pub mod verifier;
 pub mod report;
+pub mod canonical;
+pub mod anchor;
 
 /// Generated Protobuf types — `OndeWitnessProof`, `ProofSubject`, etc. — under
 /// the path the .proto file declares (`onde.witness.v1`). Re-exported so
