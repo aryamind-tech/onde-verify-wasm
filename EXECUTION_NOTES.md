@@ -381,3 +381,221 @@ clarification).
   list of shipped artefacts.
 - New F-15-PARTIAL entry covering the D-WASM-3 / D-WASM-4
   finalisation gap with a 5-step resolution path.
+
+---
+
+# Execution notes — prompt 07.03 verify.onde.io deploy (CODE ONLY)
+
+Author: autonomous run, 2026-05-09 (operator override: code-only;
+no domain registration, no Cloudflare account work, no DNS, no
+deploy trigger, no `git push`).
+
+## Reconnaissance
+
+- `web/index.html` + `web/main.js` already present (D53.4 evidence
+  panel from 09.17 Phase 4). CSS was inline in index.html.
+- `web/sample-payments.owp` present, byte-identical to
+  `onde-verify-python/tests/corpus/valid/V02-sample-payments-static-site-demo.owp`.
+- `.github/workflows/deploy-verify-site.yml` already present from
+  the 07.01-07.03 attempt — pointed at `verify.aryamind.ma`, missing
+  the 500 KB bundle gate, missing the canary, missing the path
+  filters required by the prompt.
+- `wasm-pack` 0.14.0 + cargo 1.95.0 installed at `~/.cargo/bin/`.
+- The prior `tests/web/index.test.js` smoke test (33 assertions)
+  was green before any changes.
+
+## Phase 2 — Static site
+
+- Factored the inline `<style>` block out of `index.html` into a new
+  first-class `web/style.css`. A small fallback `body { font-family:
+  serif }` declaration stays inline so the page degrades gracefully
+  if the stylesheet fails to load and so the existing
+  "declares serif body font" smoke-test assertion stays green.
+- Added `web/sample-payments-tampered.owp` by copying the canonical
+  T06-payload-byte-flip fixture from
+  `onde-verify-python/tests/corpus/tampered/`. Matches the bundled
+  valid sample (V02) byte-length — flipping the first byte of the
+  protobuf payload yields a `header.h` mismatch, which surfaces in
+  the WASM verifier as `file_format` axis FAIL with attribution
+  `header.h`. The page links both samples ("valid sample" /
+  "tampered sample") so visitors with no .owp can drive both
+  verdict paths.
+- Conversion-CTA block (`<aside class="cta">`) added to `index.html`
+  with three anchors: `#cta-spec` -> OWP spec, `#cta-brand` ->
+  onde.io, `#cta-witness` -> Witness commercial product (the
+  conversion target). Restrained styling per D53.3.
+- `web/favicon.ico` was NOT generated. A favicon is creative work
+  (a glyph design + multi-resolution rasterisation) outside the
+  scope of a code-only run. The `<link rel="icon" href="./favicon.ico">`
+  reference is in place so a 200-byte placeholder (or a real
+  favicon) can be dropped in by an operator without further code
+  changes.
+
+  Operator TODO: add `web/favicon.ico` (16x16 + 32x32 multi-resolution
+  ICO recommended). Until present, browsers will log a single 404
+  per visit; this does not affect verification, CSP, or any
+  cryptographic surface.
+
+## Phase 3 — Deploy workflow rewrite
+
+Replaced the prior `deploy-verify-site.yml` with a 07.03-compliant
+version:
+
+- **Name + project**: `Deploy verify.onde.io` / `projectName:
+  verify-onde-io`. The earlier draft pointed at `verify.aryamind.ma`
+  per the parent meta-repo; corrected to match the prompt's
+  `verify.onde.io` target.
+- **Triggers**: `push` on `main`/`master` filtered by paths
+  (`web/**`, `src/**`, `Cargo.toml`, `Cargo.lock`, `tests/web/**`,
+  the workflow file itself), plus `workflow_dispatch`. The prior
+  `push:` trigger was commented out; uncommented per prompt rules.
+- **Build**: two `wasm-pack` invocations — `--target web --out-dir
+  web/pkg` for the bundle that ships, and `--target nodejs --out-dir
+  tests/conformance/pkg-node` for the canary. Both share the same
+  `--features wasm` flag; the second build is CI-only.
+- **Bundle-size gate**: HARD cap at exactly 500 KB (= 500 \* 1024
+  bytes), per the prompt 05.05 budget. The prior workflow had a 1
+  MB cap with a 500 KB "soft target" comment; tightened.
+- **Canary**: `node tests/web/canary.js` runs after the bundle-size
+  gate, before the Cloudflare deploy. If the canary disagrees with
+  any expected verdict, the deploy is blocked.
+- **Secrets**: `${{ secrets.CLOUDFLARE_API_TOKEN }}` and `${{
+  secrets.CLOUDFLARE_ACCOUNT_ID }}` left as placeholders per the
+  operator's no-secrets directive.
+
+## Phase 4 — Canary
+
+`tests/web/canary.js` — pure-Node script that loads the
+`tests/conformance/pkg-node/onde_verify_wasm.js` bundle and runs 7
+fixtures (3 valid + 4 tampered axes: file_format, file_format,
+signature, producer_identity). Designed to fail fast in CI; the
+full 28-fixture conformance harness already exists at
+`tests/conformance/conformance.js` and is the regression authority.
+
+Fixture resolution priority:
+
+1. `ONDE_FIXTURES_DIR` env var (workflow sets it to the sibling
+   `onde-verify-python/tests/corpus`).
+2. `../../../onde-verify-python/tests/corpus/` sibling checkout
+   (local dev convenience).
+3. In-repo fallback: `web/sample-payments.owp` +
+   `web/sample-payments-tampered.owp`.
+
+The fallback keeps the canary runnable even when
+`onde-verify-python` is private or absent (the deploy workflow's
+`continue-on-error: true` checkout step also relies on this).
+
+Local run output:
+
+```
+verify.onde.io deploy canary
+  pkg:      tests/conformance/pkg-node/onde_verify_wasm.js
+  fixtures: 7
+  OK   V01-vector-a-genesis-single-leaf.owp               verdict=PASS
+  OK   V02-sample-payments-static-site-demo.owp           verdict=PASS
+  OK   V07-multi-segment-2.owp                            verdict=PASS
+  OK   T01-bad-magic.owp                                  verdict=FAIL axis=file_format
+  OK   T06-payload-byte-flip.owp                          verdict=FAIL axis=file_format
+  OK   T07-signature-last-byte-flip.owp                   verdict=FAIL axis=signature
+  OK   T09-fingerprint-string-mismatch.owp                verdict=FAIL axis=producer_identity
+  passed:  7
+  TOTAL:   7
+Canary PASSED — deploy may proceed.
+```
+
+## Phase 5 — Privacy / CSP
+
+CSP unchanged from the 09.17 Phase 4 baseline:
+
+```
+default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline';
+img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'
+```
+
+The prompt suggests `connect-src 'none'` for maximum lockdown.
+`'self'` is what the existing build ships (allowing the page to fetch
+its own static assets like the WASM bundle). `'none'` would block
+the page's own `import init from "./pkg/onde_verify_wasm.js"` fetch
+and break the site. Documented in the index.html CSP comment.
+
+The `style-src 'self' 'unsafe-inline'` allowance covers both the
+new external `style.css` and the small inline serif fallback. No
+external scripts, no third-party fonts, no analytics.
+
+## Phase 6 — Conversion CTAs
+
+Three anchors per Phase 6 of the prompt:
+- `#cta-spec` (OWP spec) — curiosity-driven prospects.
+- `#cta-brand` (onde.io) — brand awareness.
+- `#cta-witness` (Witness commercial product) — the conversion path.
+
+Stable IDs so a future analytics-free attribution surface (server-side
+log diffing on the marketing site referer) can pick them up.
+
+## Phase 7 — Sample fixtures
+
+Both samples bundled. The page links both with descriptive labels.
+
+## Local build + gate verification
+
+`PATH=$HOME/.cargo/bin:$PATH wasm-pack build --release --target web
+--out-dir web/pkg -- --features wasm` succeeded on this machine.
+
+```
+WASM bundle bytes: 211825 (cap 512000 / 500 KB)
+UNDER CAP — gate would PASS
+```
+
+The 500 KB hard cap is testable and the current bundle has ~290 KB
+of headroom. `web/pkg/` was added to `.gitignore` so the locally-
+built artefact does not pollute the repo.
+
+## Tests run
+
+- `node tests/web/index.test.js` — 42 assertions, all green
+  (33 pre-existing + 9 new for style.css link, CTA anchors, both
+  samples present + linked).
+- `node tests/web/canary.js` — 7/7 fixtures green (full corpus
+  available locally).
+- `cargo test --lib` — not re-run; no Rust source changed.
+
+## SKIPPED — operator manual steps
+
+- **Phase 1** — onde.io domain registration, registrar selection,
+  apex DNS configuration, `verify.onde.io` CNAME setup.
+- **Cloudflare account/project setup** — sign up for Cloudflare,
+  create a Pages project named `verify-onde-io`, generate an API
+  token scoped to Pages on that project, capture the account ID.
+- **GitHub secrets** — paste `CLOUDFLARE_API_TOKEN` and
+  `CLOUDFLARE_ACCOUNT_ID` into the repository's Actions secrets.
+- **Custom domain attach** — once the Pages project is live,
+  attach `verify.onde.io` from the Pages dashboard so TLS
+  provisioning kicks off.
+- **Browser devtools verification** — Phase 5 acceptance criterion
+  ("zero network requests after page load") is a manual browser
+  check, not a code artefact.
+- **Favicon design** — visual artwork, deferred to a designer.
+- **`git push`** — operator review and push at their discretion;
+  no tags created.
+
+## Deviations
+
+- The prompt asks for `web/onde-verify-bg.wasm` in the bundle-size
+  step (hyphenated). The actual artefact wasm-pack emits is
+  `web/pkg/onde_verify_wasm_bg.wasm` (underscored, namespaced). The
+  workflow uses the actual filename.
+- The prompt's example workflow checks out a single repo at the
+  default `.` path; this workflow checks out into `onde-verify-wasm/`
+  to keep the on-disk layout identical to the existing
+  `wasm-conformance.yml` job (which assumes a sibling
+  `onde-verify-python/`). All `working-directory:` steps are
+  scoped accordingly.
+- The CSP keeps `connect-src 'self'` (NOT `'none'`) because the
+  page must fetch its own WASM bundle. The prompt's `'none'`
+  guidance would break the site; documented in the HTML comment
+  and above.
+- Conversion-CTA links point at `https://onde.io/witness` and
+  `https://github.com/aryamind-tech/onde/...`. These URLs may not
+  resolve until the marketing site (prompt 10.01) and meta-repo
+  rename land; the anchors are stable so they can be repointed
+  without HTML changes when those URLs go live.

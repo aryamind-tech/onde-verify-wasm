@@ -144,6 +144,45 @@ check(
   !/script[^>]*src="https?:/.test(html),
 );
 
+// 07.03 Phase 2 — external stylesheet must be linked, not just inline.
+check(
+  "index.html links to ./style.css",
+  /<link[^>]*rel="stylesheet"[^>]*href="\.\/style\.css"/.test(html),
+);
+check(
+  "web/style.css exists alongside index.html",
+  fs.existsSync(path.join(webDir, "style.css")),
+);
+
+// 07.03 Phase 6 — conversion CTA block must be present.
+const requiredCtaIds = ["cta", "cta-spec", "cta-brand", "cta-witness"];
+for (const id of requiredCtaIds) {
+  check(
+    "index.html has CTA #" + id,
+    html.includes('id="' + id + '"'),
+    "missing CTA anchor",
+  );
+}
+
+// 07.03 Phase 7 — both bundled samples (valid + tampered) must be present
+// so the page never sends a visitor to a 404.
+check(
+  "web/sample-payments.owp present",
+  fs.existsSync(path.join(webDir, "sample-payments.owp")),
+);
+check(
+  "web/sample-payments-tampered.owp present",
+  fs.existsSync(path.join(webDir, "sample-payments-tampered.owp")),
+);
+check(
+  "index.html links the valid sample",
+  /href="\.\/sample-payments\.owp"/.test(html),
+);
+check(
+  "index.html links the tampered sample",
+  /href="\.\/sample-payments-tampered\.owp"/.test(html),
+);
+
 if (failures > 0) {
   console.error("\n" + failures + " assertion(s) failed");
   process.exit(1);
