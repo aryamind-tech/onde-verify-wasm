@@ -3,12 +3,27 @@
 Browser-side verifier for the Onde Witness Proof (`.owp`) file format.
 Pure Rust, compiled to WebAssembly via `wasm-pack`.
 
+This is the **marketing-site demo verifier** at `verify.aryamind.ma`
+(long-term `verify.onde.io` once acquired). It is the public conversion
+path: a prospect drops a `.owp` file, sees PASS/FAIL with attribution,
+and follows links from the result page to deploy
+[Onde Witness](https://github.com/aryamind-tech/onde-witness) for
+generating their own proofs.
+
 ## Status
 
 v1 launch. Apache 2.0 licensed. Companion to the Java verifier in
 [`onde-verify`](../onde-verify); both implementations conform to
 [`OWP_SPECIFICATION.md`](../onde-verify/OWP_SPECIFICATION.md) and produce
 byte-for-byte identical PASS/FAIL outcomes for the test vectors in §8.
+
+**Not for evidence-grade verification.** Per spec §7.3, customers running
+forensic, audit, regulatory, litigation, or insurance workflows MUST use
+the Java CLI in [`onde-verify`](../onde-verify) (full RFC 3161 TSA
+signature + certificate chain validation) or the Python reference
+verifier in `onde-verify-python`. The WASM demo handles single + multi-
+segment chain verification with codec-layer parsing of multi-party
+signers and external time anchors.
 
 ## What this is
 
