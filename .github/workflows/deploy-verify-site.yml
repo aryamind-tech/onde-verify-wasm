@@ -55,6 +55,12 @@ jobs:
           repository: aryamind-tech/onde-verify-python
           ref: main
           path: onde-verify-python
+          # Default GITHUB_TOKEN has read access only to the workflow's own
+          # repo; cloning the private sibling needs a PAT with `repo` scope.
+          # continue-on-error stays true: the canary falls back to in-repo
+          # bundled samples if the cross-repo fetch is unavailable for any
+          # reason (PAT not bound, secret rotated, etc.).
+          token: ${{ secrets.ONDE_CROSS_REPO_PAT }}
 
       - name: Install Rust + wasm32 target
         uses: dtolnay/rust-toolchain@stable

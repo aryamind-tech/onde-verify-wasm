@@ -45,6 +45,9 @@ jobs:
           # campaign needs it.
           ref: main
           path: onde-verify-python
+          # Default GITHUB_TOKEN has read access only to the workflow's own
+          # repo; cloning the private sibling needs a PAT with `repo` scope.
+          token: ${{ secrets.ONDE_CROSS_REPO_PAT }}
 
       - name: Set up Rust toolchain (with wasm32-unknown-unknown target)
         uses: dtolnay/rust-toolchain@stable
