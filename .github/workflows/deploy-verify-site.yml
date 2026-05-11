@@ -134,6 +134,20 @@ jobs:
           ONDE_FIXTURES_DIR: ${{ github.workspace }}/onde-verify-python/tests/corpus
         run: node tests/web/canary.js
 
+      # D-WASM trust assertion: load the static bundle in headless Chromium
+      # and FAIL the deploy if any request reaches outside the page's own
+      # origin. Belt-and-suspenders alongside the CSP `connect-src 'self'`
+      # — catches accidental `<link href="https://...">` regressions etc.
+      - name: Install Playwright + Chromium
+        working-directory: onde-verify-wasm
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx --yes playwright install --with-deps chromium
+
+      - name: No-outbound-network trust assertion
+        working-directory: onde-verify-wasm
+        run: node tests/web/no-network.test.js
+
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/pages-action@v1
         with:
