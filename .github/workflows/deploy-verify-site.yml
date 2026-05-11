@@ -106,7 +106,7 @@ jobs:
       # The release profile in Cargo.toml (opt-level="z" + LTO + strip) plus
       # a manual wasm-opt pass keep the bundle well under the budget; this
       # gate catches accidental dependency creep before it ships.
-      - name: Verify bundle size (hard cap: 500 KB)
+      - name: 'Verify bundle size (hard cap: 500 KB)'
         working-directory: onde-verify-wasm
         run: |
           BUNDLE_BYTES=$(stat -c%s web/pkg/onde_verify_wasm_bg.wasm)
